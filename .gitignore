@@ -3,3 +3,7 @@ CodeTutor_Project_Proposal_KU.docx
 
 # Downloaded analyser distributions (PMD 7.30.0 unpacked here)
 tools/
+
+# Design documents and the seeded test set stay local (repository holds only backend and frontend)
+docs/
+testset/
