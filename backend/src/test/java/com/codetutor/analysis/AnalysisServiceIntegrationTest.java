@@ -24,9 +24,9 @@ class AnalysisServiceIntegrationTest {
     void seededSampleJ05IsAnalysedAndScored() throws Exception {
         long commitId = insertCommit();
 
-        analysis.analyse(commitId, Path.of("../testset/java/J05-error-handling").toAbsolutePath().normalize());
+        analysis.analyse(commitId, Path.of(getClass().getResource("/samples/J05").toURI()));
 
-        // The three seeded issues of testset/ground-truth.csv, and nothing on the near miss (lines 46-48).
+        // Copy of seeded sample J05: its three answer-key issues, and nothing on the near miss (lines 46-48).
         List<String> issues = db.sql("""
                 SELECT rule_id || ' ' || category || ' ' || severity || ' ' || file_path || ':' || start_line
                 FROM issues WHERE commit_id = ? ORDER BY start_line""").param(commitId).query(String.class).list();
