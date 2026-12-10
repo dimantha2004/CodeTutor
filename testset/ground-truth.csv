@@ -1,0 +1,8 @@
+issue_id,sample_id,split,language,framework,file,start_line,end_line,category,expected_rule,origin,note
+J05-1,J05,tuning,java,spring-boot,java/J05-error-handling/OrderService.java,21,22,ERROR_HANDLING,EmptyCatchBlock,seeded,Payment failure is caught and silently ignored
+J05-2,J05,tuning,java,spring-boot,java/J05-error-handling/OrderService.java,29,31,ERROR_HANDLING,AvoidCatchingGenericException,seeded,Catches Exception and returns null so the real cause is lost
+J05-3,J05,tuning,java,spring-boot,java/J05-error-handling/OrderService.java,37,39,ERROR_HANDLING,AvoidCatchingGenericException,seeded,Catches NullPointerException instead of checking for null
+T05-1,T05,tuning,typescript,react,ts/T05-error-handling/CartPage.tsx,20,20,ERROR_HANDLING,prefer-promise-reject-errors,seeded,Promise rejected with a string instead of an Error
+T05-2,T05,tuning,typescript,react,ts/T05-error-handling/CartPage.tsx,31,31,ERROR_HANDLING,@typescript-eslint/no-floating-promises,seeded,fetchCart promise has no rejection handling
+T05-3,T05,tuning,typescript,react,ts/T05-error-handling/CartPage.tsx,36,36,ERROR_HANDLING,@typescript-eslint/no-floating-promises,seeded,saveCart is not awaited so the try/catch cannot catch its failure
+T05-4,T05,tuning,typescript,react,ts/T05-error-handling/CartPage.tsx,37,38,ERROR_HANDLING,no-empty,seeded,Empty catch block
