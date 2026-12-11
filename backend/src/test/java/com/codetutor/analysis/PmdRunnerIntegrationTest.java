@@ -45,4 +45,37 @@ class PmdRunnerIntegrationTest {
             assertThat(f.message()).contains("also at shop/");
         });
     }
+
+    private static final String SCRIPT_BLOCK = """
+              let total = 0;
+              for (const item of items) {
+                if (item.price > 100) {
+                  total += item.price * 2 - discount;
+                } else if (item.price > 50) {
+                  total += item.price + discount * 3;
+                } else {
+                  total += item.price - discount / 2;
+                }
+              }
+              console.log(`Total: ${total} after discount ${discount}`);
+              return total;
+            """;
+
+    @Test
+    void blockCopiedFromTsxIntoJsxIsFoundWithTheRealFileNames(@TempDir Path tmp) throws Exception {
+        Path src = Files.createDirectories(tmp.resolve("src/shop"));
+        Path work = Files.createDirectories(tmp.resolve("work"));
+        Files.writeString(src.resolve("Cart.tsx"), "export function sum(items: Item[], discount: number) {\n"
+                + SCRIPT_BLOCK + "}\nexport const Cart = () => <div>{sum([], 0)}</div>;\n");
+        Files.writeString(src.resolve("Invoice.jsx"), "export function sum(items, discount) {\n"
+                + SCRIPT_BLOCK + "}\n");
+
+        List<Finding> findings = new PmdRunner("../tools/pmd-bin-7.30.0", 50).cpdScripts(tmp.resolve("src"), work);
+
+        assertThat(findings).singleElement().satisfies(f -> {
+            assertThat(f.analyser()).isEqualTo("CPD");
+            assertThat(f.file()).isIn("shop/Cart.tsx", "shop/Invoice.jsx");
+            assertThat(f.message()).containsAnyOf("also at shop/Cart.tsx:", "also at shop/Invoice.jsx:");
+        });
+    }
 }

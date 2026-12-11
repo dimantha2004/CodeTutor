@@ -38,10 +38,17 @@ public class PmdRunner {
         this.cpdMinimumTokens = cpdMinimumTokens;
     }
 
-    /** Runs PMD and CPD on srcDir. workDir must be outside srcDir; reports and the ruleset are written there. */
+    /**
+     * Runs PMD and CPD on the Java files and CPD on the TypeScript/JavaScript files in srcDir.
+     * workDir must be outside srcDir; reports and the ruleset are written there.
+     */
     public List<Finding> analyse(Path srcDir, Path workDir) throws IOException, InterruptedException {
-        List<Finding> findings = new ArrayList<>(check(srcDir, workDir));
-        findings.addAll(cpd(srcDir, workDir));
+        List<Finding> findings = new ArrayList<>();
+        if (SourceFiles.list(srcDir).stream().anyMatch(f -> f.endsWith(".java"))) {
+            findings.addAll(check(srcDir, workDir));
+            findings.addAll(cpd(srcDir, workDir));
+        }
+        findings.addAll(cpdScripts(srcDir, workDir));
         return findings;
     }
 
@@ -73,8 +80,34 @@ public class PmdRunner {
 
     /** Each duplicated block is one Major finding on its first copy (docs/scoring-design.md, section 4). */
     List<Finding> cpd(Path srcDir, Path workDir) throws IOException, InterruptedException {
-        Path report = workDir.resolve("cpd.xml");
-        run(workDir, "cpd", "--no-fail-on-violation", "-l", "java",
+        return cpd(srcDir, workDir, "java", "");
+    }
+
+    /**
+     * CPD's TypeScript lexer reads only *.ts files, but it also tokenises JSX and plain JavaScript. So every
+     * .ts/.tsx/.js/.jsx file is copied as {@code <name>.ts} and checked in one run, which also finds blocks
+     * copied between JavaScript and TypeScript files.
+     */
+    List<Finding> cpdScripts(Path srcDir, Path workDir) throws IOException, InterruptedException {
+        Path copies = workDir.resolve("cpd-scripts");
+        List<String> scripts = SourceFiles.list(srcDir).stream().filter(SourceFiles::isScript).toList();
+        if (scripts.isEmpty()) return List.of();
+        for (String file : scripts) {
+            Path copy = copies.resolve(file + ".ts");
+            Files.createDirectories(copy.getParent());
+            Files.copy(srcDir.resolve(file), copy);
+        }
+        return cpd(copies, workDir, "typescript", ".ts");
+    }
+
+    private List<Finding> cpd(Path srcDir, Path workDir, String language, String addedSuffix)
+            throws IOException, InterruptedException {
+        Path report = workDir.resolve("cpd-" + language + ".xml");
+        java.util.function.Function<String, String> name = reported -> {
+            String path = relative(srcDir, reported);
+            return path.substring(0, path.length() - addedSuffix.length());
+        };
+        run(workDir, "cpd", "--no-fail-on-violation", "-l", language,
                 "--minimum-tokens", String.valueOf(cpdMinimumTokens),
                 "-d", srcDir.toString(), "-f", "xml", "-r", report.toString());
 
@@ -92,10 +125,10 @@ public class PmdRunner {
                 List<String> others = new ArrayList<>();
                 for (int j = 1; j < files.getLength(); j++) {
                     Element other = (Element) files.item(j);
-                    others.add(relative(srcDir, other.getAttribute("path")) + ":" + other.getAttribute("line"));
+                    others.add(name.apply(other.getAttribute("path")) + ":" + other.getAttribute("line"));
                 }
                 findings.add(new Finding("CPD", "duplicate-block", Severity.MAJOR,
-                        relative(srcDir, first.getAttribute("path")),
+                        name.apply(first.getAttribute("path")),
                         Integer.parseInt(first.getAttribute("line")),
                         Integer.parseInt(first.getAttribute("endline")),
                         "Duplicated block of " + dup.getAttribute("lines") + " lines, also at "
