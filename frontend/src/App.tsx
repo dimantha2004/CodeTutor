@@ -1,122 +1,74 @@
-import { useState } from 'react'
-import heroImg from './assets/hero.png'
-import reactLogo from './assets/react.svg'
-import viteLogo from './assets/vite.svg'
-import './App.css'
+import { useEffect, useState } from 'react'
+import { api, SignedOutError, type Me } from './api'
+import { CodeIcon, LogoutIcon, RepoIcon, UserIcon } from './icons'
+import { Consent } from './pages/Consent'
+import { MyData } from './pages/MyData'
+import { Repositories } from './pages/Repositories'
+import { SignIn } from './pages/SignIn'
 
-function App() {
-  const [count, setCount] = useState(0)
+type Page = 'repositories' | 'data'
+
+/**
+ * Which screen shows follows from the signed-in state: sign in, then consent, then the student area.
+ * ponytail: page state, not URLs; add a router when the dashboards arrive (Sprint 5).
+ */
+export default function App() {
+  const [me, setMe] = useState<Me | null | undefined>(undefined) // undefined = loading, null = signed out
+  const [page, setPage] = useState<Page>('repositories')
+  const [loadError, setLoadError] = useState(false)
+
+  useEffect(() => {
+    api<Me>('/api/me')
+      .then(setMe)
+      .catch((e) => (e instanceof SignedOutError ? setMe(null) : setLoadError(true)))
+  }, [])
+
+  async function signOut() {
+    await api('/api/logout', { method: 'POST' }).catch(() => undefined)
+    setMe(null)
+  }
+
+  if (loadError) {
+    return <p role="alert" style={{ padding: 32 }}>CodeTutor is not reachable right now. Please try again shortly.</p>
+  }
+  if (me === undefined) return <p style={{ padding: 32 }} className="muted">Loading…</p>
+  if (me === null) return <SignIn />
+  if (!me.consentGiven) return <Consent me={me} onAgreed={setMe} onSignOut={() => void signOut()} />
+
+  const initials = me.displayName.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
+  const nav: { id: Page; label: string; icon: React.ReactNode }[] = [
+    { id: 'repositories', label: 'Repositories', icon: <RepoIcon /> },
+    { id: 'data', label: 'My data & consent', icon: <UserIcon /> },
+  ]
 
   return (
-    <>
-      <section id="center">
-        <div className="hero">
-          <img src={heroImg} className="base" width="170" height="179" alt="" />
-          <img src={reactLogo} className="framework" alt="React logo" />
-          <img src={viteLogo} className="vite" alt="Vite logo" />
+    <div className="shell">
+      <nav className="sidebar" aria-label="Student navigation">
+        <div className="brand">
+          <span className="brand-mark"><CodeIcon size={18} /></span>
+          <span className="brand-name">CodeTutor</span>
         </div>
-        <div>
-          <h1>Get started</h1>
-          <p>
-            Edit <code>src/App.tsx</code> and save to test <code>HMR</code>
-          </p>
+        <div className="nav">
+          {nav.map((n) => (
+            <button key={n.id} type="button" aria-current={page === n.id ? 'page' : undefined} onClick={() => setPage(n.id)}>
+              {n.icon}{n.label}
+            </button>
+          ))}
         </div>
-        <button
-          type="button"
-          className="counter"
-          onClick={() => setCount((count) => count + 1)}
-        >
-          Count is {count}
-        </button>
-      </section>
-
-      <div className="ticks"></div>
-
-      <section id="next-steps">
-        <div id="docs">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#documentation-icon"></use>
-          </svg>
-          <h2>Documentation</h2>
-          <p>Your questions, answered</p>
-          <ul>
-            <li>
-              <a href="https://vite.dev/" target="_blank">
-                <img className="logo" src={viteLogo} alt="" />
-                Explore Vite
-              </a>
-            </li>
-            <li>
-              <a href="https://react.dev/" target="_blank">
-                <img className="button-icon" src={reactLogo} alt="" />
-                Learn more
-              </a>
-            </li>
-          </ul>
+        <div className="user-card">
+          <span className="avatar" aria-hidden="true">{initials}</span>
+          <span style={{ minWidth: 0 }}>
+            <span className="name" style={{ display: 'block' }}>{me.displayName}</span>
+            <span className="role">Student</span>
+          </span>
+          <button type="button" className="icon-btn" aria-label="Sign out" onClick={() => void signOut()}>
+            <LogoutIcon size={18} />
+          </button>
         </div>
-        <div id="social">
-          <svg className="icon" role="presentation" aria-hidden="true">
-            <use href="/icons.svg#social-icon"></use>
-          </svg>
-          <h2>Connect with us</h2>
-          <p>Join the Vite community</p>
-          <ul>
-            <li>
-              <a href="https://github.com/vitejs/vite" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#github-icon"></use>
-                </svg>
-                GitHub
-              </a>
-            </li>
-            <li>
-              <a href="https://chat.vite.dev/" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#discord-icon"></use>
-                </svg>
-                Discord
-              </a>
-            </li>
-            <li>
-              <a href="https://x.com/vite_js" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#x-icon"></use>
-                </svg>
-                X.com
-              </a>
-            </li>
-            <li>
-              <a href="https://bsky.app/profile/vite.dev" target="_blank">
-                <svg
-                  className="button-icon"
-                  role="presentation"
-                  aria-hidden="true"
-                >
-                  <use href="/icons.svg#bluesky-icon"></use>
-                </svg>
-                Bluesky
-              </a>
-            </li>
-          </ul>
-        </div>
-      </section>
-
-      <div className="ticks"></div>
-      <section id="spacer"></section>
-    </>
+      </nav>
+      <main className="main">
+        {page === 'repositories' ? <Repositories /> : <MyData me={me} onWithdrawn={() => setMe(null)} />}
+      </main>
+    </div>
   )
 }
-
-export default App
