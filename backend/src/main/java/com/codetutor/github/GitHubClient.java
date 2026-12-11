@@ -75,6 +75,37 @@ public class GitHubClient {
         return content;
     }
 
+    /**
+     * Repositories the signed-in student has given this app access to, read with their own user token,
+     * so a student can only ever connect repositories they can see themselves.
+     * ponytail: first 100 installations and 100 repositories each; page through if students hit it.
+     */
+    @Retryable(includes = {HttpServerErrorException.class, ResourceAccessException.class,
+            HttpClientErrorException.TooManyRequests.class}, maxRetries = 4, delay = 1000, multiplier = 2)
+    public List<AvailableRepo> userRepositories(String userToken) {
+        Installations installations = http.get().uri("/user/installations?per_page=100")
+                .header("Authorization", "Bearer " + userToken).retrieve().body(Installations.class);
+        List<AvailableRepo> result = new java.util.ArrayList<>();
+        for (Installations.Installation installation : installations.installations()) {
+            InstallationRepos repos = http.get()
+                    .uri("/user/installations/{id}/repositories?per_page=100", installation.id())
+                    .header("Authorization", "Bearer " + userToken).retrieve().body(InstallationRepos.class);
+            for (InstallationRepos.Repo r : repos.repositories()) {
+                result.add(new AvailableRepo(installation.id(), r.id(), r.fullName(), r.defaultBranch(), r.language()));
+            }
+        }
+        return result;
+    }
+
+    /** Head commit of a branch, so a newly connected repository is analysed straight away. */
+    @Retryable(includes = {HttpServerErrorException.class, ResourceAccessException.class,
+            HttpClientErrorException.TooManyRequests.class}, maxRetries = 4, delay = 1000, multiplier = 2)
+    public HeadCommit headCommit(long installationId, String fullName, String branch) {
+        return http.get().uri("/repos/{owner}/{name}/commits/{ref}", repo(fullName, "ref", branch))
+                .header("Authorization", "Bearer " + installationToken(installationId))
+                .retrieve().body(HeadCommit.class);
+    }
+
     /** URI variables for owner/name: a single {repo} variable would encode the '/' as %2F. */
     private static Map<String, String> repo(String fullName, String key, String value) {
         String[] parts = fullName.split("/", 2);
@@ -140,6 +171,36 @@ public class GitHubClient {
         Token(@com.fasterxml.jackson.annotation.JsonProperty("token") String token,
               @com.fasterxml.jackson.annotation.JsonProperty("expires_at") String expiresAt) {
             this(token, Instant.parse(expiresAt));
+        }
+    }
+
+    public record AvailableRepo(long installationId, long id, String fullName, String defaultBranch, String language) {
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record Installations(List<Installation> installations) {
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        record Installation(long id) {
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    record InstallationRepos(List<Repo> repositories) {
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        record Repo(long id, @com.fasterxml.jackson.annotation.JsonProperty("full_name") String fullName,
+                    @com.fasterxml.jackson.annotation.JsonProperty("default_branch") String defaultBranch,
+                    String language) {
+        }
+    }
+
+    @JsonIgnoreProperties(ignoreUnknown = true)
+    public record HeadCommit(String sha, Details commit) {
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        public record Details(Person committer) {
+        }
+
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        public record Person(String date) {
         }
     }
 
