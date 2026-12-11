@@ -1,0 +1,12 @@
+{
+  "name": "codetutor-eslint",
+  "private": true,
+  "description": "CodeTutor's own fixed ESLint toolchain for analysing TypeScript/JavaScript. Install with: npm ci",
+  "type": "module",
+  "dependencies": {
+    "eslint": "9.39.5",
+    "eslint-plugin-react": "7.37.5",
+    "typescript": "6.0.3",
+    "typescript-eslint": "8.75.0"
+  }
+}
