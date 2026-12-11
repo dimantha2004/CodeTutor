@@ -12,7 +12,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Pipeline integration test: real PMD process, real database; rolled back afterwards. */
+/** Pipeline integration test: real PMD and ESLint processes, real database; rolled back afterwards. */
 @SpringBootTest
 @Transactional
 class AnalysisServiceIntegrationTest {
@@ -45,6 +45,31 @@ class AnalysisServiceIntegrationTest {
 
         assertThat(db.sql("SELECT status || ' ' || lines_of_code FROM commits WHERE id = ?")
                 .param(commitId).query(String.class).single()).isEqualTo("ANALYSED 42");
+    }
+
+    @Test
+    void seededSampleT05IsAnalysedAndScored() throws Exception {
+        long commitId = insertCommit();
+
+        analysis.analyse(commitId, Path.of(getClass().getResource("/samples/T05").toURI()));
+
+        // Copy of seeded sample T05: its four answer-key issues, and nothing on the near miss handleRetry.
+        assertThat(db.sql("""
+                SELECT rule_id || ' ' || category || ' ' || severity || ' ' || file_path || ':' || start_line
+                FROM issues WHERE commit_id = ? ORDER BY start_line, rule_id""").param(commitId).query(String.class).list())
+                .containsExactly(
+                        "prefer-promise-reject-errors ERROR_HANDLING MAJOR CartPage.tsx:20",
+                        "@typescript-eslint/no-floating-promises ERROR_HANDLING MAJOR CartPage.tsx:31",
+                        "@typescript-eslint/no-floating-promises ERROR_HANDLING MAJOR CartPage.tsx:36",
+                        "no-empty ERROR_HANDLING MAJOR CartPage.tsx:37");
+
+        // 48 LOC, W = 12: density 25 per 100 lines, so error handling hits the floor.
+        assertThat(db.sql("SELECT score FROM category_scores WHERE commit_id = ? AND category = 'ERROR_HANDLING'")
+                .param(commitId).query(Double.class).single()).isZero();
+        assertThat(db.sql("SELECT count(*) FROM category_scores WHERE commit_id = ? AND score = 100")
+                .param(commitId).query(Long.class).single()).isEqualTo(4);
+        assertThat(db.sql("SELECT status || ' ' || lines_of_code FROM commits WHERE id = ?")
+                .param(commitId).query(String.class).single()).isEqualTo("ANALYSED 48");
     }
 
     private long insertCommit() {

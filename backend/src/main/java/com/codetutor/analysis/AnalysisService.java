@@ -23,10 +23,12 @@ public class AnalysisService {
     public enum Category { READABILITY, ERROR_HANDLING, SECURITY, DESIGN, DUPLICATION }
 
     private final PmdRunner pmd;
+    private final EslintRunner eslint;
     private final JdbcClient db;
 
-    public AnalysisService(PmdRunner pmd, JdbcClient db) {
+    public AnalysisService(PmdRunner pmd, EslintRunner eslint, JdbcClient db) {
         this.pmd = pmd;
+        this.eslint = eslint;
         this.db = db;
     }
 
@@ -34,10 +36,11 @@ public class AnalysisService {
     @Transactional
     public void analyse(long commitId, Path srcDir) throws IOException, InterruptedException {
         int loc = SourceFiles.countLinesOfCode(srcDir);
-        Path workDir = Files.createTempDirectory("codetutor-pmd-");
+        Path workDir = Files.createTempDirectory("codetutor-analysis-");
         List<Finding> findings;
         try {
-            findings = pmd.analyse(srcDir, workDir);
+            findings = new ArrayList<>(pmd.analyse(srcDir, workDir));
+            findings.addAll(eslint.analyse(srcDir, workDir));
         } finally {
             SourceFiles.deleteRecursively(workDir);
         }
