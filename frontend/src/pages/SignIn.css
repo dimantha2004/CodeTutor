@@ -1,0 +1,23 @@
+.signin { min-height: 100vh; display: flex; flex-wrap: wrap; }
+.signin-intro {
+  flex: 1 1 420px; background: var(--navy-900); color: #fff; padding: 40px 48px;
+  display: flex; flex-direction: column; gap: 48px;
+}
+.signin-pitch { display: flex; flex-direction: column; gap: 18px; max-width: 520px; margin: auto 0; }
+.signin-pitch h1 { font-size: 44px; line-height: 1.1; letter-spacing: -0.02em; }
+.signin-pitch p { color: #c9d8ea; font-size: 17px; }
+.signin-pitch ul { margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 12px; }
+.signin-pitch li { display: flex; gap: 12px; align-items: center; font-size: 15px; }
+.signin-pitch li::before {
+  content: ''; flex: none; width: 10px; height: 10px; border-radius: 999px; background: var(--sky-300);
+}
+.signin-foot { font-size: 13px; color: #9fb4cc; }
+.signin-panel { flex: 1 1 420px; display: flex; align-items: center; justify-content: center; padding: 40px 24px; }
+.signin-card { width: 100%; max-width: 440px; padding: 32px; display: flex; flex-direction: column; gap: 18px; }
+.signin-card h2 { font-family: 'Plus Jakarta Sans', Inter, sans-serif; font-size: 24px; font-weight: 700; }
+.signin-github { width: 100%; }
+
+@media (max-width: 640px) {
+  .signin-intro { padding: 28px 20px; gap: 28px; }
+  .signin-pitch h1 { font-size: 32px; }
+}
