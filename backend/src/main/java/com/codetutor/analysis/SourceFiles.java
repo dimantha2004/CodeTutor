@@ -4,6 +4,7 @@ import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.List;
 import java.util.Locale;
 import java.util.stream.Stream;
 
@@ -13,24 +14,35 @@ public final class SourceFiles {
     private SourceFiles() {
     }
 
-    /** True for .java/.ts/.tsx/.js/.jsx files outside node_modules. */
+    /** True for .java/.ts/.tsx/.js/.jsx files outside node_modules, except generated .d.ts and .min.js files. */
     public static boolean isSupported(String path) {
         String p = path.replace('\\', '/').toLowerCase(Locale.ROOT);
         if (p.startsWith("node_modules/") || p.contains("/node_modules/")) return false;
-        return p.endsWith(".java") || p.endsWith(".ts") || p.endsWith(".tsx")
-                || p.endsWith(".js") || p.endsWith(".jsx");
+        if (p.endsWith(".d.ts") || p.endsWith(".min.js")) return false;
+        return p.endsWith(".java") || isScript(p);
+    }
+
+    /** True for TypeScript/JavaScript files, which ESLint analyses. */
+    public static boolean isScript(String path) {
+        String p = path.toLowerCase(Locale.ROOT);
+        return p.endsWith(".ts") || p.endsWith(".tsx") || p.endsWith(".js") || p.endsWith(".jsx");
+    }
+
+    /** The supported files under dir, as relative paths using '/'. */
+    public static List<String> list(Path dir) {
+        try (Stream<Path> files = Files.walk(dir)) {
+            return files.filter(Files::isRegularFile)
+                    .map(f -> dir.relativize(f).toString().replace('\\', '/'))
+                    .filter(SourceFiles::isSupported)
+                    .toList();
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
     }
 
     /** Non-blank lines in all supported files under dir: the LOC of the scoring formula. */
     public static int countLinesOfCode(Path dir) {
-        try (Stream<Path> files = Files.walk(dir)) {
-            return files.filter(Files::isRegularFile)
-                    .filter(f -> isSupported(dir.relativize(f).toString()))
-                    .mapToInt(SourceFiles::nonBlankLines)
-                    .sum();
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
+        return list(dir).stream().mapToInt(f -> nonBlankLines(dir.resolve(f))).sum();
     }
 
     private static int nonBlankLines(Path file) {
