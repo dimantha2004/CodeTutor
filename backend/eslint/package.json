@@ -4,6 +4,9 @@
   "description": "CodeTutor's own fixed ESLint toolchain for analysing TypeScript/JavaScript. Install with: npm ci",
   "type": "module",
   "dependencies": {
+    "@angular-eslint/eslint-plugin": "22.8.0",
+    "@angular-eslint/eslint-plugin-template": "22.8.0",
+    "@angular-eslint/template-parser": "22.8.0",
     "eslint": "9.39.5",
     "eslint-plugin-react": "7.37.5",
     "typescript": "6.0.3",
