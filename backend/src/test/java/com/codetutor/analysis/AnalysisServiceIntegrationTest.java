@@ -72,6 +72,39 @@ class AnalysisServiceIntegrationTest {
                 .param(commitId).query(String.class).single()).isEqualTo("ANALYSED 48");
     }
 
+    @Test
+    void rescoreRecomputesStoredScoresFromStoredIssues() {
+        long commitId = insertCommit();
+        db.sql("UPDATE commits SET status = 'ANALYSED', lines_of_code = 300 WHERE id = ?").param(commitId).update();
+        for (String[] issue : new String[][] {
+                {"EmptyCatchBlock", "ERROR_HANDLING", "MAJOR"},
+                {"AvoidCatchingGenericException", "ERROR_HANDLING", "MAJOR"},
+                {"ShortVariable", "READABILITY", "MINOR"}}) {
+            db.sql("""
+                    INSERT INTO issues (commit_id, analyser, rule_id, category, severity, file_path, start_line, end_line, message)
+                    VALUES (?, 'PMD', ?, ?::skill_category, ?::severity, 'A.java', 1, 1, 'm')""")
+                    .params(commitId, issue[0], issue[1], issue[2]).update();
+        }
+        db.sql("INSERT INTO category_scores (commit_id, category, score) VALUES (?, 'SECURITY', 12)").param(commitId).update();
+
+        analysis.rescoreAll();
+
+        // Hand-calculated, LOC 300: error handling W = 6, D = 2, score 80; readability W = 1, D = 0.33, score 96.67.
+        assertThat(scores(commitId)).containsExactlyInAnyOrderEntriesOf(Map.of(
+                "READABILITY", 96.67, "ERROR_HANDLING", 80.0, "SECURITY", 100.0, "DESIGN", 100.0, "DUPLICATION", 100.0));
+
+        // A rule disabled after analysis no longer counts: W = 3, D = 1, score 90.
+        db.sql("UPDATE rule_mappings SET enabled = false WHERE rule_id = 'EmptyCatchBlock'").update();
+        analysis.rescoreAll();
+        assertThat(scores(commitId)).containsEntry("ERROR_HANDLING", 90.0);
+    }
+
+    private Map<String, Double> scores(long commitId) {
+        return db.sql("SELECT category, score FROM category_scores WHERE commit_id = ?")
+                .param(commitId).query((rs, n) -> Map.entry(rs.getString(1), rs.getDouble(2))).list()
+                .stream().collect(java.util.stream.Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
+    }
+
     private long insertCommit() {
         long userId = db.sql("INSERT INTO users (role, display_name) VALUES ('STUDENT', 'Test student') RETURNING id")
                 .query(Long.class).single();
