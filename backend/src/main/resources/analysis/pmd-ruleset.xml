@@ -8,8 +8,38 @@
     <description>Curated rules for the five CodeTutor skill categories.</description>
 
     <!-- Readability -->
-    <rule ref="category/java/codestyle.xml/ShortVariable"/>
-    <rule ref="category/java/codestyle.xml/LongVariable"/>
+    <!-- Sprint 3 tuning: conventional short names are not flagged: id, x, y, to, in, iv, e/ex for exceptions,
+         rs/ps/cs for JDBC. PMD's own exclusions for loop, catch and lambda variables are kept. -->
+    <rule ref="category/java/codestyle.xml/ShortVariable">
+        <properties>
+            <property name="xpath">
+                <value><![CDATA[
+//VariableId[string-length(@Name) < $minimum]
+ [not(../../parent::ForInit)]
+ [not(../../parent::ForeachStatement)]
+ [not(parent::CatchParameter)]
+ [not(parent::LambdaParameter)]
+ [@Unnamed = false()]
+ [not(@Name = ('id', 'x', 'y', 'to', 'in', 'iv', 'e', 'ex', 'rs', 'ps', 'cs'))]
+]]></value>
+            </property>
+        </properties>
+    </rule>
+    <!-- Sprint 3 tuning: the default (over 17 characters) flags ordinary descriptive names. Names that only
+         repeat their type (Spring's injected fields) and static final constants are not flagged either. -->
+    <rule ref="category/java/codestyle.xml/LongVariable">
+        <properties>
+            <property name="minimum" value="24"/>
+            <property name="xpath">
+                <value><![CDATA[
+//VariableId[string-length(@Name) > $minimum]
+ [not(lower-case(@Name) = lower-case(
+     ancestor::*[self::FieldDeclaration or self::LocalVariableDeclaration or self::FormalParameter][1]/ClassType/@SimpleName))]
+ [not(ancestor::FieldDeclaration[pmd-java:modifiers() = 'static' and pmd-java:modifiers() = 'final'])]
+]]></value>
+            </property>
+        </properties>
+    </rule>
     <rule ref="category/java/design.xml/AvoidDeeplyNestedIfStmts"/>
 
     <!-- Error handling -->
@@ -21,7 +51,12 @@
     <rule ref="category/java/security.xml/InsecureCryptoIv"/>
 
     <!-- Design -->
-    <rule ref="category/java/design.xml/CyclomaticComplexity"/>
+    <!-- Sprint 3 tuning: report 11 and above, the same threshold as ESLint's complexity rule (max 10). -->
+    <rule ref="category/java/design.xml/CyclomaticComplexity">
+        <properties>
+            <property name="methodReportLevel" value="11"/>
+        </properties>
+    </rule>
     <rule ref="category/java/design.xml/GodClass"/>
     <rule ref="category/java/design.xml/ExcessiveParameterList"/>
     <rule ref="category/java/design.xml/TooManyMethods"/>

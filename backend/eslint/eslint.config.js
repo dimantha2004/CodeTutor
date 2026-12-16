@@ -39,7 +39,13 @@ export default [
       'max-lines-per-function': ['error', { max: 60, skipBlankLines: true, skipComments: true }],
       'react/no-multi-comp': 'error',
       // Duplication
-      'no-duplicate-imports': 'error',
+      // Sprint 3 tuning: `import type` next to a value import from the same module is normal TypeScript.
+      'no-duplicate-imports': ['error', { allowSeparateTypeImports: true }],
     },
+  },
+  {
+    // Test suites are long describe() callbacks by nature; scoring them as long functions penalises testing.
+    files: ['**/*.{spec,test}.{ts,tsx,js,jsx}', '**/__tests__/**/*.{ts,tsx,js,jsx}'],
+    rules: { 'max-lines-per-function': 'off' },
   },
 ]

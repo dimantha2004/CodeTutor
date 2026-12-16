@@ -39,6 +39,17 @@ class EslintRunnerIntegrationTest {
     }
 
     @Test
+    void longTestSuitesAreNotLongFunctions(@TempDir Path tmp) throws Exception {
+        Path src = Files.createDirectories(tmp.resolve("src"));
+        String body = "  const x = 1;\n".repeat(61);
+        Files.writeString(src.resolve("cart.spec.ts"), "describe('cart', () => {\n" + body + "});\n");
+        Files.writeString(src.resolve("cart.ts"), "export function cart(): void {\n" + body + "}\n");
+
+        assertThat(eslint.analyse(src, Files.createDirectories(tmp.resolve("work"))))
+                .extracting(f -> f.ruleId() + " " + f.file()).containsExactly("max-lines-per-function cart.ts");
+    }
+
+    @Test
     void nothingToDoWithoutTypeScriptOrJavaScript(@TempDir Path tmp) throws Exception {
         Path src = Files.createDirectories(tmp.resolve("src"));
         Files.writeString(src.resolve("App.java"), "class App {}\n");
