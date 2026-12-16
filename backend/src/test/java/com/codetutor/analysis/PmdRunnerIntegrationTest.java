@@ -9,7 +9,7 @@ import java.util.List;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-/** Runs the real CPD process; no database or Spring context needed. */
+/** Runs the real PMD and CPD processes; no database or Spring context needed. */
 class PmdRunnerIntegrationTest {
 
     private static final String BLOCK = """
@@ -44,6 +44,37 @@ class PmdRunnerIntegrationTest {
             assertThat(f.file()).isIn("shop/Cart.java", "shop/Invoice.java");
             assertThat(f.message()).contains("also at shop/");
         });
+    }
+
+    @Test
+    void tunedRulesSkipConventionalNamesAndAlignComplexity(@TempDir Path tmp) throws Exception {
+        Path src = Files.createDirectories(tmp.resolve("src"));
+        Files.writeString(src.resolve("Dao.java"), """
+                class Dao {
+                    private static final String VIEWS_OWNER_CREATE_OR_UPDATE_FORM = "owners/form";
+                    private final StudentEnrolmentRepository studentEnrolmentRepository = null;
+                    private Long id;
+                    String name(java.sql.ResultSet rs, int from, int to) throws Exception {
+                        String nm = rs.getString("name");
+                        String maximumLoansPerMember = "21 characters is fine";
+                        String daysOverdueAfterGracePeriod = "27 characters is not";
+                        return nm + maximumLoansPerMember + daysOverdueAfterGracePeriod;
+                    }
+                    int ten(int a1) {
+                        if (a1 == 1 || a1 == 2 || a1 == 3 || a1 == 4 || a1 == 5) return 1;
+                        if (a1 == 6 || a1 == 7 || a1 == 8 || a1 == 9) return 2;
+                        return 0;
+                    }
+                }
+                """);
+
+        List<Finding> findings = new PmdRunner("../tools/pmd-bin-7.30.0", 100)
+                .check(src, Files.createDirectories(tmp.resolve("work")));
+
+        // id, rs and to are conventional, a constant or a field named after its type is not "too long",
+        // and complexity 10 is below the reporting level of 11.
+        assertThat(findings).extracting(f -> f.ruleId() + ":" + f.startLine())
+                .containsExactlyInAnyOrder("ShortVariable:6", "LongVariable:8", "ShortVariable:11");
     }
 
     private static final String SCRIPT_BLOCK = """

@@ -14,12 +14,15 @@ public final class SourceFiles {
     private SourceFiles() {
     }
 
-    /** True for .java/.ts/.tsx/.js/.jsx files outside node_modules, except generated .d.ts and .min.js files. */
+    /**
+     * True for .java/.ts/.tsx/.js/.jsx files and Angular component templates (.component.html) outside
+     * node_modules, except generated .d.ts and .min.js files.
+     */
     public static boolean isSupported(String path) {
         String p = path.replace('\\', '/').toLowerCase(Locale.ROOT);
         if (p.startsWith("node_modules/") || p.contains("/node_modules/")) return false;
         if (p.endsWith(".d.ts") || p.endsWith(".min.js")) return false;
-        return p.endsWith(".java") || isScript(p);
+        return p.endsWith(".java") || isScript(p) || p.endsWith(".component.html");
     }
 
     /** True for TypeScript/JavaScript files, which ESLint analyses. */

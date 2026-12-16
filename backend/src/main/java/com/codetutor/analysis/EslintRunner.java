@@ -30,7 +30,7 @@ public class EslintRunner {
         this.home = Path.of(home).toAbsolutePath().normalize();
     }
 
-    /** Runs ESLint on the TypeScript/JavaScript files in srcDir. workDir must be outside srcDir. */
+    /** Runs ESLint on the TypeScript/JavaScript files and Angular templates in srcDir. workDir must be outside srcDir. */
     public List<Finding> analyse(Path srcDir, Path workDir) throws IOException, InterruptedException {
         if (SourceFiles.list(srcDir).stream().noneMatch(SourceFiles::isScript)) return List.of();
         Path root = srcDir.toRealPath();

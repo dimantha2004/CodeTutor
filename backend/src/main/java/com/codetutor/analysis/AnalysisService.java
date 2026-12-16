@@ -53,10 +53,8 @@ public class AnalysisService {
 
         // Re-running a commit replaces its earlier results.
         db.sql("DELETE FROM issues WHERE commit_id = ?").param(commitId).update();
-        db.sql("DELETE FROM category_scores WHERE commit_id = ?").param(commitId).update();
 
-        Map<Category, List<Severity>> byCategory = new EnumMap<>(Category.class);
-        for (Category c : Category.values()) byCategory.put(c, new ArrayList<>());
+        Map<Category, List<Severity>> byCategory = emptyCategories();
         for (Finding f : findings) {
             Category category = mapping.get(f.analyser() + ":" + f.ruleId());
             if (category == null) continue;
@@ -70,15 +68,52 @@ public class AnalysisService {
                     .update();
         }
 
+        storeScores(commitId, byCategory, loc);
+        db.sql("UPDATE commits SET status = 'ANALYSED', lines_of_code = ?, analysed_at = now() WHERE id = ?")
+                .params(loc, commitId).update();
+    }
+
+    /**
+     * Recomputes the scores of every analysed commit from its stored issues and lines of code, after the
+     * weights, the scaling factor or the enabled rules change (docs/scoring-design.md, section 8 step 5).
+     * No analyser runs. Returns the number of commits rescored.
+     */
+    @Transactional
+    public int rescoreAll() {
+        List<Map.Entry<Long, Integer>> commits = db.sql(
+                        "SELECT id, lines_of_code FROM commits WHERE status = 'ANALYSED' AND lines_of_code IS NOT NULL")
+                .query((rs, n) -> Map.entry(rs.getLong(1), rs.getInt(2))).list();
+        for (Map.Entry<Long, Integer> commit : commits) {
+            Map<Category, List<Severity>> byCategory = emptyCategories();
+            // The current mapping decides, so an issue of a since-disabled rule no longer counts.
+            db.sql("""
+                            SELECT m.category, i.severity FROM issues i
+                            JOIN rule_mappings m ON m.analyser = i.analyser AND m.rule_id = i.rule_id AND m.enabled
+                            WHERE i.commit_id = ?""")
+                    .param(commit.getKey())
+                    .query((rs, n) -> byCategory.get(Category.valueOf(rs.getString(1)))
+                            .add(Severity.valueOf(rs.getString(2))))
+                    .list();
+            storeScores(commit.getKey(), byCategory, commit.getValue());
+        }
+        return commits.size();
+    }
+
+    private static Map<Category, List<Severity>> emptyCategories() {
+        Map<Category, List<Severity>> byCategory = new EnumMap<>(Category.class);
+        for (Category c : Category.values()) byCategory.put(c, new ArrayList<>());
+        return byCategory;
+    }
+
+    /** Replaces the commit's category scores. With LOC 0 no score is stored (docs/scoring-design.md, section 5). */
+    private void storeScores(long commitId, Map<Category, List<Severity>> byCategory, int loc) {
+        db.sql("DELETE FROM category_scores WHERE commit_id = ?").param(commitId).update();
         for (Map.Entry<Category, List<Severity>> e : byCategory.entrySet()) {
             OptionalDouble score = ScoringFormula.score(e.getValue(), loc);
-            if (score.isEmpty()) continue; // LOC 0: no score is stored
+            if (score.isEmpty()) continue;
             db.sql("INSERT INTO category_scores (commit_id, category, score) VALUES (?, ?, ?)")
                     .params(commitId, e.getKey().name(), Math.round(score.getAsDouble() * 100) / 100.0)
                     .update();
         }
-
-        db.sql("UPDATE commits SET status = 'ANALYSED', lines_of_code = ?, analysed_at = now() WHERE id = ?")
-                .params(loc, commitId).update();
     }
 }
