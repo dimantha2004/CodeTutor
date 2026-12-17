@@ -35,6 +35,11 @@ class AnalysisServiceIntegrationTest {
                 "AvoidCatchingGenericException ERROR_HANDLING MAJOR OrderService.java:29",
                 "AvoidCatchingGenericException ERROR_HANDLING MAJOR OrderService.java:37");
 
+        // The code around each issue is kept for its explanation, flagged lines marked (Sprint 4).
+        assertThat(db.sql("SELECT fragment FROM issues WHERE commit_id = ? AND start_line = 21")
+                .param(commitId).query(String.class).single())
+                .contains("> ", "catch (PaymentException e)", "paymentClient.charge");
+
         // 42 LOC, W = 9: density 21.4 per 100 lines, so error handling hits the floor; other categories are clean.
         Map<String, Double> scores = db.sql("SELECT category, score FROM category_scores WHERE commit_id = ?")
                 .param(commitId).query((rs, n) -> Map.entry(rs.getString(1), rs.getDouble(2))).list()

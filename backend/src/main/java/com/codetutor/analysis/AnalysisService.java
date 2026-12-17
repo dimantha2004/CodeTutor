@@ -1,5 +1,6 @@
 package com.codetutor.analysis;
 
+import com.codetutor.explain.Anonymiser;
 import com.codetutor.scoring.ScoringFormula;
 import com.codetutor.scoring.Severity;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -7,10 +8,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.OptionalDouble;
@@ -21,6 +24,9 @@ import java.util.stream.Collectors;
 public class AnalysisService {
 
     public enum Category { READABILITY, ERROR_HANDLING, SECURITY, DESIGN, DUPLICATION }
+
+    private static final int FRAGMENT_CONTEXT = 3;
+    private static final int FRAGMENT_MAX_LINES = 30;
 
     private final PmdRunner pmd;
     private final EslintRunner eslint;
@@ -51,6 +57,14 @@ public class AnalysisService {
                         Category.valueOf(rs.getString(3))))
                 .list().stream().collect(Collectors.toMap(Map.Entry::getKey, Map.Entry::getValue));
 
+        // Identities are stripped before any code is stored for the LLM (5.4, 5.7).
+        Anonymiser anonymiser = db.sql("""
+                        SELECT u.display_name, r.full_name FROM commits c
+                        JOIN repositories r ON r.id = c.repository_id JOIN users u ON u.id = r.user_id
+                        WHERE c.id = ?""")
+                .param(commitId).query((rs, n) -> new Anonymiser(rs.getString(1), rs.getString(2))).single();
+        Map<String, List<String>> fileLines = new HashMap<>();
+
         // Re-running a commit replaces its earlier results.
         db.sql("DELETE FROM issues WHERE commit_id = ?").param(commitId).update();
 
@@ -61,10 +75,12 @@ public class AnalysisService {
             byCategory.get(category).add(f.severity());
             db.sql("""
                     INSERT INTO issues (commit_id, analyser, rule_id, category, severity,
-                                        file_path, start_line, end_line, message)
-                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""")
+                                        file_path, start_line, end_line, message, fragment)
+                    VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""")
                     .params(commitId, f.analyser(), f.ruleId(), category.name(), f.severity().name(),
-                            f.file(), f.startLine(), f.endLine(), f.message())
+                            f.file(), f.startLine(), f.endLine(), anonymiser.clean(f.message()),
+                            anonymiser.clean(fragment(fileLines.computeIfAbsent(f.file(), p -> lines(srcDir, p)),
+                                    f.startLine(), f.endLine(), category == Category.DESIGN)))
                     .update();
         }
 
@@ -97,6 +113,34 @@ public class AnalysisService {
             storeScores(commit.getKey(), byCategory, commit.getValue());
         }
         return commits.size();
+    }
+
+    /**
+     * The flagged lines with a few lines of context, flagged lines marked "> ", at most FRAGMENT_MAX_LINES lines.
+     * Design findings (method or class size and complexity) are reported on their first line only, so they get
+     * as much of the body as fits instead. Null if the lines are not in the file.
+     */
+    static String fragment(List<String> lines, int start, int end, boolean wholeBody) {
+        if (start < 1 || start > lines.size()) return null;
+        int from = Math.max(1, start - FRAGMENT_CONTEXT);
+        int after = wholeBody ? FRAGMENT_MAX_LINES : FRAGMENT_CONTEXT;
+        int to = Math.min(lines.size(), Math.min(Math.max(start, end) + after, from + FRAGMENT_MAX_LINES - 1));
+        StringBuilder out = new StringBuilder();
+        for (int i = from; i <= to; i++) {
+            out.append(i >= start && i <= end ? "> " : "  ").append(lines.get(i - 1)).append('\n');
+        }
+        return out.toString();
+    }
+
+    /** Lines of one analysed file; empty if it is not there. Undecodable bytes become replacement characters. */
+    private static List<String> lines(Path srcDir, String file) {
+        Path path = srcDir.resolve(file).normalize();
+        if (!path.startsWith(srcDir.normalize()) || !Files.isRegularFile(path)) return List.of();
+        try {
+            return new String(Files.readAllBytes(path), StandardCharsets.UTF_8).lines().toList();
+        } catch (IOException e) {
+            return List.of();
+        }
     }
 
     private static Map<Category, List<Severity>> emptyCategories() {
