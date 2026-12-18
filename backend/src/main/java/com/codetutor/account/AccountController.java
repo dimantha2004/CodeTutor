@@ -5,8 +5,7 @@ import jakarta.servlet.http.HttpServletRequest;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.security.core.annotation.AuthenticationPrincipal;
-import org.springframework.security.oauth2.core.user.OAuth2User;
+import org.springframework.security.core.Authentication;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -27,18 +26,24 @@ public class AccountController {
         this.infoSheetVersion = infoSheetVersion;
     }
 
-    public record Me(String displayName, String role, boolean consentGiven, String infoSheetVersion) {
+    /** email and githubLogin are null when not given / GitHub is not connected yet. */
+    public record Me(String displayName, String role, boolean consentGiven, String infoSheetVersion,
+                     String email, String githubLogin, boolean githubConnected) {
     }
 
     @GetMapping("/api/me")
-    public Me me(@AuthenticationPrincipal OAuth2User principal) {
+    public Me me(Authentication principal) {
         CurrentUser.User user = currentUser.get(principal);
-        return new Me(user.displayName(), user.role(), user.consentGiven(), infoSheetVersion);
+        return db.sql("SELECT email, github_login, github_user_id IS NOT NULL FROM users WHERE id = ?")
+                .param(user.id())
+                .query((rs, n) -> new Me(user.displayName(), user.role(), user.consentGiven(), infoSheetVersion,
+                        rs.getString(1), rs.getString(2), rs.getBoolean(3)))
+                .single();
     }
 
     /** Records consent to the current information sheet. Giving it twice is harmless. */
     @PostMapping("/api/consent")
-    public Me giveConsent(@AuthenticationPrincipal OAuth2User principal) {
+    public Me giveConsent(Authentication principal) {
         CurrentUser.User user = currentUser.get(principal);
         if (!user.consentGiven()) {
             db.sql("INSERT INTO consent_records (user_id, info_sheet_version) VALUES (?, ?)")
@@ -53,7 +58,7 @@ public class AccountController {
      */
     @PostMapping("/api/consent/withdraw")
     @Transactional
-    public ResponseEntity<Void> withdraw(@AuthenticationPrincipal OAuth2User principal, HttpServletRequest request)
+    public ResponseEntity<Void> withdraw(Authentication principal, HttpServletRequest request)
             throws ServletException {
         db.sql("DELETE FROM users WHERE id = ?").param(currentUser.get(principal).id()).update();
         request.logout();
