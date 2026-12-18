@@ -2,6 +2,7 @@ package com.codetutor.github;
 
 import com.codetutor.analysis.AnalysisService;
 import com.codetutor.analysis.SourceFiles;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
@@ -24,10 +25,14 @@ public class CommitWorker {
     private final GitHubClient github;
     private final AnalysisService analysis;
 
-    public CommitWorker(JdbcClient db, GitHubClient github, AnalysisService analysis) {
+    private final int maxCommitsPerDay;
+
+    public CommitWorker(JdbcClient db, GitHubClient github, AnalysisService analysis,
+                        @Value("${codetutor.analysis.max-commits-per-day}") int maxCommitsPerDay) {
         this.db = db;
         this.github = github;
         this.analysis = analysis;
+        this.maxCommitsPerDay = maxCommitsPerDay;
     }
 
     record Pending(long id, String sha, String fullName, long installationId) {
@@ -35,15 +40,17 @@ public class CommitWorker {
 
     @Scheduled(fixedDelay = 5000)
     public void analyseNextPending() {
-        // Only commits of students with active consent are analysed (proposal 5.7).
+        // Only commits of students with active consent are analysed (proposal 5.7), and only so many a day,
+        // since each one leads to LLM calls (3.2, R4). The rest wait for tomorrow.
         db.sql("""
                 SELECT c.id, c.sha, r.full_name, r.installation_id
                 FROM commits c JOIN repositories r ON r.id = c.repository_id
                 WHERE c.status = 'PENDING'
                   AND EXISTS (SELECT 1 FROM consent_records k
                               WHERE k.user_id = r.user_id AND k.withdrawn_at IS NULL)
+                  AND (SELECT count(*) FROM commits WHERE analysed_at >= date_trunc('day', now())) < ?
                 ORDER BY c.committed_at LIMIT 1""")
-                .query(Pending.class).optional()
+                .param(maxCommitsPerDay).query(Pending.class).optional()
                 .ifPresent(this::analyse);
     }
 
