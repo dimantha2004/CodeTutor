@@ -33,6 +33,21 @@ export function MyData({ me, onWithdrawn }: Props) {
       </div>
 
       <section className="card" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
+        <h2>Your account</h2>
+        <dl className="account-list">
+          <dt>Name</dt>
+          <dd>{me.displayName}</dd>
+          <dt>Email</dt>
+          <dd>{me.email ?? 'Not stored'}</dd>
+          <dt>GitHub</dt>
+          <dd>{me.githubConnected ? `Connected as @${me.githubLogin ?? 'unknown'}` : 'Not connected'}</dd>
+        </dl>
+        <p className="muted">
+          CodeTutor stores your password only as a one-way hash, and never sees your Google or GitHub password.
+        </p>
+      </section>
+
+      <section className="card" style={{ padding: 24, display: 'flex', flexDirection: 'column', gap: 14 }}>
         <h2>Withdraw from the study</h2>
         <p className="muted">
           You can withdraw at any time, without giving a reason, and it does not affect your marks. Withdrawing deletes

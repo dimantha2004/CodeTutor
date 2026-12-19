@@ -147,3 +147,7 @@ td.num { text-align: right; font-variant-numeric: tabular-nums; }
   position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0);
   white-space: nowrap; border: 0;
 }
+.connect-github { padding: 24px; display: flex; flex-direction: column; align-items: flex-start; gap: 14px; }
+.account-list { display: grid; grid-template-columns: max-content 1fr; gap: 8px 24px; margin: 0; font-size: 15px; }
+.account-list dt { color: var(--text-secondary); }
+.account-list dd { margin: 0; overflow-wrap: anywhere; }
