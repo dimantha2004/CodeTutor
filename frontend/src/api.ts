@@ -39,11 +39,36 @@ export async function api<T>(path: string, init: RequestInit = {}): Promise<T> {
   return (text ? JSON.parse(text) : undefined) as T
 }
 
+/** Email and password sign-in: a form post, as Spring Security's form login expects. */
+export async function logIn(email: string, password: string): Promise<void> {
+  const response = await fetch('/api/login', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded', 'X-XSRF-TOKEN': csrfToken() },
+    body: new URLSearchParams({ email, password }),
+  })
+  if (!response.ok) {
+    const body = (await response.json().catch(() => ({}))) as { message?: string }
+    throw new ApiError(response.status, body.message || 'Could not log in. Please try again.')
+  }
+}
+
 export interface Me {
   displayName: string
   role: 'STUDENT' | 'LECTURER'
   consentGiven: boolean
   infoSheetVersion: string
+  email: string | null
+  githubLogin: string | null
+  githubConnected: boolean
+}
+
+/** Messages for the ?error= code a Google or GitHub sign-in comes back with. */
+export function signInError(): string | null {
+  const code = new URLSearchParams(window.location.search).get('error')
+  if (code === null) return null
+  if (code === 'email_in_use') return 'That Google account’s email already has a CodeTutor account. Log in with your email and password instead.'
+  if (code === 'github_in_use') return 'That GitHub account is already connected to another CodeTutor account.'
+  return 'Sign-in did not complete. Please try again.'
 }
 
 export interface ConnectedRepo {

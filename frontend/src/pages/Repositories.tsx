@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { api, GITHUB_APP_INSTALL_URL, type AvailableRepo, type ConnectedRepo } from '../api'
-import { AlertIcon, ExternalIcon, ShieldIcon } from '../icons'
+import { api, ApiError, GITHUB_APP_INSTALL_URL, signInError, type AvailableRepo, type ConnectedRepo, type Me } from '../api'
+import { AlertIcon, ExternalIcon, GitHubIcon, ShieldIcon } from '../icons'
 
 const status = {
   ANALYSED: { label: 'Up to date', chip: 'chip-ok' },
@@ -12,28 +12,38 @@ function when(iso: string | null): string {
   return iso ? new Date(iso).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }) : '—'
 }
 
-export function Repositories() {
+interface Props {
+  me: Me
+}
+
+export function Repositories({ me }: Props) {
   const [connected, setConnected] = useState<ConnectedRepo[] | null>(null)
   const [available, setAvailable] = useState<AvailableRepo[] | null>(null)
-  const [error, setError] = useState<string | null>(null)
+  // No GitHub token in this session (signed in by password or Google, or it expired): offer to connect.
+  const [needsGitHub, setNeedsGitHub] = useState(!me.githubConnected)
+  const [error, setError] = useState<string | null>(signInError)
   const [busyId, setBusyId] = useState<number | null>(null)
   const [confirmId, setConfirmId] = useState<number | null>(null)
 
   const load = useCallback(async () => {
     try {
-      const [c, a] = await Promise.all([
-        api<ConnectedRepo[]>('/api/repositories'),
-        api<AvailableRepo[]>('/api/repositories/available'),
-      ])
-      setConnected(c)
-      setAvailable(a)
-      setError(null)
+      setConnected(await api<ConnectedRepo[]>('/api/repositories'))
+      if (!me.githubConnected) return
+      try {
+        setAvailable(await api<AvailableRepo[]>('/api/repositories/available'))
+        setNeedsGitHub(false)
+      } catch (e) {
+        if (!(e instanceof ApiError && e.status === 409)) throw e
+        setNeedsGitHub(true)
+      }
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Could not load your repositories.')
     }
-  }, [])
+  }, [me.githubConnected])
 
   useEffect(() => {
+    // A GitHub error (e.g. account connected elsewhere) is shown once, then the address is cleaned up.
+    if (window.location.search) window.history.replaceState(null, '', '/')
     void load()
   }, [load])
 
@@ -79,9 +89,11 @@ export function Repositories() {
           <h1>Repositories</h1>
           <p>CodeTutor analyses your connected repositories every time you push.</p>
         </div>
-        <a className="btn btn-secondary" href={GITHUB_APP_INSTALL_URL} target="_blank" rel="noreferrer">
-          Choose repositories on GitHub <ExternalIcon size={18} />
-        </a>
+        {!needsGitHub && (
+          <a className="btn btn-secondary" href={GITHUB_APP_INSTALL_URL} target="_blank" rel="noreferrer">
+            Choose repositories on GitHub <ExternalIcon size={18} />
+          </a>
+        )}
       </div>
 
       <div className="notice">
@@ -139,6 +151,19 @@ export function Repositories() {
         )}
       </section>
 
+      {needsGitHub ? (
+        <section className="card connect-github">
+          <h2>{me.githubConnected ? 'Reconnect GitHub' : 'Connect your GitHub account'}</h2>
+          <p className="muted">
+            {me.githubConnected
+              ? `Connected as @${me.githubLogin ?? 'unknown'}. Sign in to GitHub again to see the repositories you can connect.`
+              : 'CodeTutor reads your coursework repositories from GitHub. Connect your account, then choose which repositories it may read.'}
+          </p>
+          <a className="btn btn-primary" href="/oauth2/authorization/github">
+            <GitHubIcon /> {me.githubConnected ? 'Reconnect GitHub' : 'Connect GitHub'}
+          </a>
+        </section>
+      ) : (
       <section className="card">
         <div className="section-head">
           <h2>Available to connect</h2>
@@ -177,6 +202,7 @@ export function Repositories() {
           </div>
         )}
       </section>
+      )}
     </>
   )
 }

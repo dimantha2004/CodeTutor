@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { api, SignedOutError, type Me } from './api'
 import { CodeIcon, LogoutIcon, RepoIcon, UserIcon } from './icons'
 import { Consent } from './pages/Consent'
@@ -17,11 +17,13 @@ export default function App() {
   const [page, setPage] = useState<Page>('repositories')
   const [loadError, setLoadError] = useState(false)
 
-  useEffect(() => {
+  const loadMe = useCallback(() => {
     api<Me>('/api/me')
       .then(setMe)
       .catch((e) => (e instanceof SignedOutError ? setMe(null) : setLoadError(true)))
   }, [])
+
+  useEffect(loadMe, [loadMe])
 
   async function signOut() {
     await api('/api/logout', { method: 'POST' }).catch(() => undefined)
@@ -32,7 +34,7 @@ export default function App() {
     return <p role="alert" style={{ padding: 32 }}>CodeTutor is not reachable right now. Please try again shortly.</p>
   }
   if (me === undefined) return <p style={{ padding: 32 }} className="muted">Loading…</p>
-  if (me === null) return <SignIn />
+  if (me === null) return <SignIn onSignedIn={loadMe} />
   if (!me.consentGiven) return <Consent me={me} onAgreed={setMe} onSignOut={() => void signOut()} />
 
   const initials = me.displayName.split(/\s+/).map((w) => w[0]).join('').slice(0, 2).toUpperCase()
@@ -67,7 +69,7 @@ export default function App() {
         </div>
       </nav>
       <main className="main">
-        {page === 'repositories' ? <Repositories /> : <MyData me={me} onWithdrawn={() => setMe(null)} />}
+        {page === 'repositories' ? <Repositories me={me} /> : <MyData me={me} onWithdrawn={() => setMe(null)} />}
       </main>
     </div>
   )
